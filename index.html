@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roblox Profile Checker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; padding: 40px 16px; }
+    .box { width: 100%; max-width: 520px; background: #1e293b; padding: 24px; border-radius: 14px; }
+    .row { display: flex; gap: 8px; margin-top: 12px; }
+    input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; }
+    button { padding: 10px 16px; border-radius: 8px; border: 0; background: #3b82f6; color: #fff; font-weight: 600; cursor: pointer; }
+    .card { margin-top: 20px; background: #0f172a; padding: 16px; border-radius: 12px; display: none; }
+    .head { display: flex; align-items: center; gap: 14px; }
+    img { width: 72px; height: 72px; border-radius: 50%; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .stat { background: #1e293b; padding: 12px; border-radius: 8px; }
+    .label { font-size: 12px; color: #94a3b8; }
+    .val { font-size: 18px; font-weight: 700; margin-top: 4px; }
+    .err { color: #f87171; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Check Profile Roblox</h2>
+    <div class="row">
+      <input id="username" placeholder="Nhập tên tài khoản Roblox..." />
+      <button id="btn">Check</button>
+    </div>
+    <div id="err" class="err"></div>
+
+    <div id="card" class="card">
+      <div class="head">
+        <img id="avatar" alt="avatar" />
+        <div>
+          <div id="displayName" style="font-size:20px;font-weight:700;"></div>
+          <div id="handle" style="color:#94a3b8;"></div>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="stat"><div class="label">Ngày tạo acc</div><div id="created" class="val"></div></div>
+        <div class="stat"><div class="label">Tuổi tài khoản</div><div id="age" class="val"></div></div>
+        <div class="stat"><div class="label">Số bạn bè</div><div id="friends" class="val"></div></div>
+        <div class="stat"><div class="label">Số group</div><div id="groups" class="val"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PROXY = "https://YOUR_WORKER_URL/?url=";
+
+    async function proxyFetch(targetUrl, options = {}) {
+      const res = await fetch(PROXY + encodeURIComponent(targetUrl), options);
+      if (!res.ok) throw new Error("Lỗi gọi API: " + res.status);
+      return res.json();
+    }
+
+    function calcAge(isoDate) {
+      const created = new Date(isoDate);
+      const now = new Date();
+      const days = Math.floor((now - created) / (1000 * 60 * 60 * 24));
+      const years = Math.floor(days / 365.25);
+      const remDays = Math.floor(days - years * 365.25);
+      return `${years} năm ${remDays} ngày (${days} ngày)`;
+    }
+
+    document.getElementById("btn").addEventListener("click", async () => {
+      const name = document.getElementById("username").value.trim();
+      const errEl = document.getElementById("err");
+      const card = document.getElementById("card");
+      errEl.textContent = "";
+      card.style.display = "none";
+
+      if (!name) return (errEl.textContent = "Vui lòng nhập username.");
+
+      try {
+        const lookup = await proxyFetch("https://users.roblox.com/v1/usernames/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ usernames: [name], excludeBannedUsers: false }),
+        });
+
+        const userBasic = lookup.data?.[0];
+        if (!userBasic) throw new Error("Không tìm thấy tài khoản.");
+
+        const id = userBasic.id;
+        const [userInfo, friendsInfo, groupsInfo, thumbInfo] = await Promise.all([
+          proxyFetch(`https://users.roblox.com/v1/users/${id}`),
+          proxyFetch(`https://friends.roblox.com/v1/users/${id}/friends/count`),
+          proxyFetch(`https://groups.roblox.com/v1/users/${id}/groups/roles`),
+          proxyFetch(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${id}&size=150x150&format=Png&isCircular=true`),
+        ]);
+
+        document.getElementById("avatar").src = thumbInfo.data?.[0]?.imageUrl || "";
+        document.getElementById("displayName").textContent = userInfo.displayName;
+        document.getElementById("handle").textContent = `@${userInfo.name} • ID: ${id}`;
+        document.getElementById("created").textContent = new Date(userInfo.created).toLocaleDateString("vi-VN");
+        document.getElementById("age").textContent = calcAge(userInfo.created);
+        document.getElementById("friends").textContent = friendsInfo.count ?? 0;
+        document.getElementById("groups").textContent = groupsInfo.data?.length ?? 0;
+
+        card.style.display = "block";
+      } catch (e) {
+        errEl.textContent = e.message;
+      }
+    });
+  </script>
+</body>
+</html>
